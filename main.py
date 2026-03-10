@@ -72,7 +72,6 @@ def transform_article(raw: dict, ingested_at: str) -> dict | None:
     title = (raw.get("title") or "").strip()
     url = (raw.get("url") or "").strip()
 
-    # Skip removed / placeholder articles that NewsAPI sometimes returns
     if not title or title == "[Removed]" or not url:
         return None
 
@@ -117,9 +116,7 @@ def process_articles(raw_articles: list[dict]) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def get_kinesis_client():
-    """Return a boto3 Kinesis client, using env-supplied credentials if present."""
     kwargs = {"region_name": AWS_REGION}
-    # Support explicit credential overrides (e.g. LocalStack / CI)
     if os.getenv("AWS_ENDPOINT_URL"):
         kwargs["endpoint_url"] = os.environ["AWS_ENDPOINT_URL"]
     return boto3.client("kinesis", **kwargs)
@@ -130,7 +127,6 @@ def put_records_to_kinesis(client, articles: list[dict]) -> None:
     if not articles:
         return
 
-    # Kinesis PutRecords accepts at most 500 records per call
     BATCH_SIZE = 500
 
     for batch_start in range(0, len(articles), BATCH_SIZE):
@@ -159,7 +155,6 @@ def put_records_to_kinesis(client, articles: list[dict]) -> None:
         )
 
         if failed:
-            # Log which records failed for debugging / retry logic
             for idx, rec in enumerate(response["Records"]):
                 if "ErrorCode" in rec:
                     logger.warning(
@@ -192,7 +187,6 @@ def run() -> None:
             if articles:
                 put_records_to_kinesis(kinesis, articles)
 
-                # Advance the cursor to the latest published_at we've seen
                 latest = max(
                     (a["published_at"] for a in articles if a["published_at"]),
                     default=None,
